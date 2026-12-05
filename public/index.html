@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ひとことボード</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 20px;
+      background-color: #f9f9f9;
+    }
+    h1 {
+      text-align: center;
+      color: #333;
+    }
+    .form-group {
+      margin-bottom: 15px;
+    }
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: bold;
+    }
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 8px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    textarea {
+      resize: vertical;
+      height: 80px;
+    }
+    button {
+      display: block;
+      width: 100%;
+      padding: 10px;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+    #error-message {
+      color: red;
+      margin-bottom: 15px;
+      font-weight: bold;
+      text-align: center;
+    }
+    .message-card {
+      background-color: white;
+      padding: 15px;
+      margin-bottom: 15px;
+      border-radius: 4px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .message-header {
+      font-weight: bold;
+      color: #555;
+      margin-bottom: 10px;
+      font-size: 0.9em;
+    }
+    .message-body {
+      color: #333;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>ひとことボード</h1>
+
+  <div id="error-message"></div>
+
+  <form id="post-form">
+    <div class="form-group">
+      <label for="nickname">ニックネーム (最大20文字)</label>
+      <input type="text" id="nickname" maxlength="20" required>
+    </div>
+    <div class="form-group">
+      <label for="body">ひとこと (最大140文字)</label>
+      <textarea id="body" maxlength="140" required></textarea>
+    </div>
+    <button type="submit">投稿する</button>
+  </form>
+
+  <hr style="margin: 30px 0;">
+
+  <div id="messages-container"></div>
+
+  <script>
+    const API_URL = '/api/messages';
+    const form = document.getElementById('post-form');
+    const nicknameInput = document.getElementById('nickname');
+    const bodyInput = document.getElementById('body');
+    const messagesContainer = document.getElementById('messages-container');
+    const errorMessageDiv = document.getElementById('error-message');
+
+    // エラーメッセージを表示する関数
+    function showError(message) {
+      errorMessageDiv.textContent = message;
+    }
+
+    // エラーメッセージをクリアする関数
+    function clearError() {
+      errorMessageDiv.textContent = '';
+    }
+
+    // 投稿一覧を取得して表示する関数
+    async function fetchMessages() {
+      try {
+        const response = await fetch(API_URL);
+        if (!response.ok) {
+          throw new Error('データの取得に失敗しました。');
+        }
+        const messages = await response.json();
+        renderMessages(messages);
+        clearError();
+      } catch (error) {
+        showError('APIに接続できません。通信状況を確認してください。');
+      }
+    }
+
+    // 取得したデータを画面に描画する関数
+    function renderMessages(messages) {
+      messagesContainer.innerHTML = ''; // コンテナをクリア
+
+      // 新しい順（配列の末尾が新しいと仮定）に表示するため、逆順に処理
+      // APIがすでに降順で返す場合は、そのまま forEach でも構いません
+      const reversedMessages = [...messages].reverse();
+
+      reversedMessages.forEach(msg => {
+        const card = document.createElement('div');
+        card.className = 'message-card';
+
+        const header = document.createElement('div');
+        header.className = 'message-header';
+        header.textContent = msg.nickname; // XSS対策のためtextContentを使用
+
+        const body = document.createElement('div');
+        body.className = 'message-body';
+        body.textContent = msg.body; // XSS対策のためtextContentを使用
+
+        card.appendChild(header);
+        card.appendChild(body);
+        messagesContainer.appendChild(card);
+      });
+    }
+
+    // フォーム送信時の処理
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const nickname = nicknameInput.value.trim();
+      const body = bodyInput.value.trim();
+
+      if (!nickname || !body) return;
+
+      const payload = { nickname, body };
+
+      try {
+        const response = await fetch(API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+          throw new Error('投稿に失敗しました。');
+        }
+
+        // 投稿成功後、フォームをリセットして一覧を再取得
+        form.reset();
+        clearError();
+        await fetchMessages();
+      } catch (error) {
+        showError('投稿できませんでした。APIに接続できません。');
+      }
+    });
+
+    // 初期表示時にメッセージ一覧を取得
+    fetchMessages();
+  </script>
+
+</body>
+</html>
